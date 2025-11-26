@@ -1,5 +1,5 @@
+// existing selects (kept)
 const board = document.querySelector('.board');
-
 const startButton = document.querySelector('.btn-start')
 const modal =document.querySelector('.modal')
 const startGameModal = document.querySelector('.start-game')
@@ -9,11 +9,17 @@ const hightScoreElement= document.querySelector('#high-score')
 const scoreElement= document.querySelector('#score')
 const timeElement = document.querySelector('#time')
 
+// NEW selectors for mobile controls
+const btnUp = document.querySelector('.btn-up')
+const btnDown = document.querySelector('.btn-down')
+const btnLeft = document.querySelector('.btn-left')
+const btnRight = document.querySelector('.btn-right')
 
+// other vars
 const blockHeight =30
 const blockWidth = 30;
 
-let highScore =localStorage.getItem('highScore')||0
+let highScore = parseInt(localStorage.getItem('highScore')) || 0; // parseInt
 let score=0;
 let time=`00-00`;
 hightScoreElement.innerText=highScore
@@ -29,12 +35,11 @@ let food ={x:Math.floor(Math.random()*rows),y:Math.floor(Math.random()*cols)}
 const blocks = [];
 let snake = [
     { x: 1, y: 3 },
-    
 ];
 
 let direction ='down'
 
-// create blocks
+// create blocks (your existing code)
 for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
         const block = document.createElement('div');
@@ -45,6 +50,25 @@ for (let row = 0; row < rows; row++) {
     }
 }
 
+/* ---------- helper: safeDirectionChange ----------
+   Prevent immediate 180° reversal when snake length > 1 */
+function safeSetDirection(newDir){
+  if (snake.length > 1) {
+    const head = snake[0];
+    const neck = snake[1];
+    // current vector from head to neck
+    const vx = neck.x - head.x;
+    const vy = neck.y - head.y;
+    // if newDir would reverse into neck, ignore
+    if (newDir === 'up' && vx === 1) return;
+    if (newDir === 'down' && vx === -1) return;
+    if (newDir === 'left' && vy === 1) return;
+    if (newDir === 'right' && vy === -1) return;
+  }
+  direction = newDir;
+}
+
+/* ---------- render and other logic (unchanged) ---------- */
 function render() {
     let head = null;
 
@@ -64,6 +88,7 @@ function render() {
     // boundary
     if (head.x<0 || head.x>=rows || head.y<0 || head.y>=cols){
         clearInterval(intervalId)
+        clearInterval(timerInervalId)
         modal.style.display='flex'
         startGameModal.style.display='none'
         gameOverModal.style.display='flex'
@@ -108,14 +133,13 @@ function render() {
     });
 }
 
-
-// intervalId= setInterval(()=>{
-   
-//     render()
-// },400)
+/* ---------- Start / Restart logic (unchanged except clearing timers on restart) ---------- */
 
 startButton.addEventListener('click',()=>{
     modal.style.display='none';
+    if(intervalId) clearInterval(intervalId);
+    if(timerInervalId) clearInterval(timerInervalId);
+
     intervalId= setInterval(()=>{
      render()
     },300)
@@ -127,7 +151,10 @@ startButton.addEventListener('click',()=>{
        }else{
         sec+=1
        }
-       time=`${min}-${sec}`
+       // pad to two digits
+       const mm = String(min).padStart(2,'0')
+       const ss = String(sec).padStart(2,'0')
+       time=`${mm}-${ss}`
        timeElement.innerText= time
     },1000 );
 })
@@ -145,26 +172,63 @@ function restartGame(){
       timeElement.innerText=time
       hightScoreElement.innerText=highScore
 
-
-modal.style.display='none';
-direction='down'
-snake=[{x:1, y:3}]
-food ={x:Math.floor(Math.random()*rows),y:Math.floor(Math.random()*cols)}
- intervalId= setInterval(()=>{
-     render()
+    modal.style.display='none';
+    direction='down'
+    snake=[{x:1, y:3}]
+    food ={x:Math.floor(Math.random()*rows),y:Math.floor(Math.random()*cols)}
+    if(intervalId) clearInterval(intervalId);
+    intervalId= setInterval(()=>{
+         render()
     },300)
 }
 
+/* ---------- Keyboard support (unchanged) ---------- */
 addEventListener('keydown',(event)=>{
     if(event.key=='ArrowUp'){
-        direction='up'
+        safeSetDirection('up')
     }else if(event.key=='ArrowRight'){
-        direction='right'
+        safeSetDirection('right')
     }else if(event.key=='ArrowLeft'){
-        direction='left'
+        safeSetDirection('left')
     }else if(event.key=='ArrowDown'){
-        direction='down'
+        safeSetDirection('down')
     }
 })
 
+/* ---------- Mobile button taps ---------- */
+if (btnUp) btnUp.addEventListener('touchstart', (e)=>{ e.preventDefault(); safeSetDirection('up'); });
+if (btnDown) btnDown.addEventListener('touchstart', (e)=>{ e.preventDefault(); safeSetDirection('down'); });
+if (btnLeft) btnLeft.addEventListener('touchstart', (e)=>{ e.preventDefault(); safeSetDirection('left'); });
+if (btnRight) btnRight.addEventListener('touchstart', (e)=>{ e.preventDefault(); safeSetDirection('right'); });
 
+// also support clicks (desktop/tablet)
+if (btnUp) btnUp.addEventListener('click', ()=> safeSetDirection('up'));
+if (btnDown) btnDown.addEventListener('click', ()=> safeSetDirection('down'));
+if (btnLeft) btnLeft.addEventListener('click', ()=> safeSetDirection('left'));
+if (btnRight) btnRight.addEventListener('click', ()=> safeSetDirection('right'));
+
+/* ---------- Swipe detection (touchstart/touchend) ---------- */
+let touchStartX = 0;
+let touchStartY = 0;
+const SWIPE_THRESHOLD = 20; // pixels
+
+board.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  touchStartX = t.clientX;
+  touchStartY = t.clientY;
+  // prevent page scroll while playing
+  e.preventDefault();
+}, {passive: false});
+
+board.addEventListener('touchend', (e) => {
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStartX;
+  const dy = t.clientY - touchStartY;
+
+  if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > SWIPE_THRESHOLD) {
+    if (dx > 0) safeSetDirection('right'); else safeSetDirection('left');
+  } else if (Math.abs(dy) > SWIPE_THRESHOLD) {
+    if (dy > 0) safeSetDirection('down'); else safeSetDirection('up');
+  }
+  e.preventDefault();
+}, {passive: false});
